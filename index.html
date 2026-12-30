@@ -417,10 +417,14 @@ var SLOT_LABELS = {
 };
 
 // ============================================================
-// TEMPORARY CLOSURE (临时停约日期，到期后从此数组中删除即可恢复)
+// TEMPORARY CLOSURE (临时停约区间，含起止日期；2027-03-01 自动恢复)
 // ============================================================
-var CLOSED_DATES = ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'];
-var CLOSED_NOTICE = '本周四至周日（11月26日-11月29日）暂停预约，下周一恢复';
+var CLOSED_FROM = '2026-12-30';
+var CLOSED_UNTIL = '2027-02-28';
+var CLOSED_NOTICE = '课程已结束，琴房暂停预约，2027年3月1日起恢复预约';
+function isSystemClosed(dateStr) {
+  return dateStr >= CLOSED_FROM && dateStr <= CLOSED_UNTIL;
+}
 
 // ============================================================
 // GITHUB API HELPERS
@@ -678,6 +682,14 @@ function showModalError(msg) {
 var MAX_RETRIES = 3;
 
 function submitBooking() {
+  // 停约区间兜底拦截：即使页面是旧缓存也不能提交
+  if (isSystemClosed(formatDate(new Date()))) {
+    closeModal();
+    showToast('课程已结束，琴房暂停预约', 'error');
+    checkStatus();
+    return;
+  }
+
   var roomNumber = parseInt(elBookingModal.dataset.roomNumber);
   var date = elBookingModal.dataset.date;
   var slot = parseInt(elBookingModal.dataset.slot);
@@ -728,6 +740,11 @@ function submitBooking() {
 }
 
 function trySaveBooking(roomNumber, date, slot, name, className, phone, signature, retriesLeft) {
+  if (isSystemClosed(formatDate(new Date()))) {
+    showLoading(false);
+    showToast('课程已结束，琴房暂停预约', 'error');
+    return;
+  }
   var filePath = dataFilePath(date);
 
   githubApi(filePath, 'GET').then(function(res) {
@@ -1325,8 +1342,8 @@ function checkStatus() {
   elStatusAfter9.style.display = 'none';
   elMainView.style.display = 'none';
 
-  // 临时停约日期：全天不可预约
-  if (CLOSED_DATES.indexOf(dateStr) !== -1) {
+  // 临时停约区间：全天不可预约
+  if (isSystemClosed(dateStr)) {
     elClosedDesc.textContent = CLOSED_NOTICE;
     elStatusClosed.style.display = 'block';
     scheduleNextCheck();
